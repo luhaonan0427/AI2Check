@@ -33,7 +33,8 @@ try{
  state=(await teacher('/api/campus')).data;const sub=state.submissions.find(s=>s.assignment_id===aid);
  r=await teacher('/api/campus',{action:'grade',submissionId:sub.id,version:1,reviewed:null,score:90,feedback:'已核查',returned:false});assert.equal(r.status,200);
  state=(await student('/api/campus')).data;assert.equal(state.submissions[0].score,90);
- assert.equal((await student('/api/campus?history='+encodeURIComponent(sub.id))).data.history.length,2);
+ const events=(await student('/api/campus?history='+encodeURIComponent(sub.id))).data.history.map(row=>row.event);
+ assert.deepEqual(events,sub.ai_payload?['grade','ai','submit']:['grade','submit']);
  console.log('PASS HTTP: role portals, roster account, forced password change, join notification/approval, seven-day deadline, private reference solution, submission, final score and history.');
 }finally{
  db.exec('BEGIN');try{

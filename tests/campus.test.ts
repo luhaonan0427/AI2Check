@@ -79,7 +79,11 @@ await assert.rejects(importRoster(db,otherTeacher,cl.id,'20260001,张三'),/无�
 await importRoster(db,teacher,cl.id,'20260001,张三\n00202602,李四');
 const imported=sqlite.prepare("SELECT * FROM campus_accounts WHERE username='20260001'").get() as any;
 assert.equal(imported.name,'张三');assert.equal(imported.must_change_password,1);assert(await passwordMatches('260001',imported.password));
+const changed=await passwordHash('already changed');
+await run(db,'UPDATE accounts SET password=?,must_change_password=0 WHERE id=?',changed,imported.id);
 await importRoster(db,teacher,cl.id,'20260001,张三');
+assert.equal((sqlite.prepare("SELECT password FROM campus_accounts WHERE id=? AND must_change_password=0").get(imported.id) as any).password,changed);
+assert.equal((sqlite.prepare("SELECT COUNT(*) n FROM campus_accounts WHERE username='00202602' AND number=username").get() as any).n,1);
 assert.equal((sqlite.prepare("SELECT COUNT(*) n FROM campus_accounts WHERE username='20260001'").get() as any).n,1);
 await assert.rejects(importRoster(db,teacher,cl.id,'20260001,其他姓名'),/姓名不符/);
 await assert.rejects(importRoster(db,teacher,cl.id,'20260003,王五\n20260001,错误姓名'),/姓名不符/);

@@ -8,3 +8,33 @@
 .campus .cm-field>span,.campus .cm-help,.campus .cm-heading p,.campus .cm-auth-card>p,.campus .cm-auth-links button,.campus .cm-owner,.campus .cm-card-heading p,.campus .cm-assignment p,.campus .cm-assignment small,.campus .cm-table-wrap td,.campus .cm-table-wrap small,.campus .cm-course-info>p,.campus .cm-callout p,.campus .cm-feedback p,.campus .cm-check,.campus .cm-row>span{color:#766b85}.campus .cm-empty p,.campus .cm-section-heading>span,.campus .cm-stats p,.campus .cm-stats>div>span,.campus .cm-course-info footer,.campus .cm-detail-title p,.campus .cm-upload span{color:#857990}.campus .cm-history p,.campus .cm-history a,.campus .cm-prose{color:#756280}
 
 .cm-math {line-height:1.9; overflow-wrap:anywhere} .cm-math .katex-display {overflow-x:auto;overflow-y:hidden;padding:.4rem 0} .cm-math pre {white-space:pre-wrap;background:#f5f4fa;padding:16px;border-radius:12px} .cm-math ul,.cm-math ol {padding-left:1.6em} .cm-portals {margin:16px 0} .cm-math img {max-width:100%}
+
+.cm-auth.cm-first-login{display:flex;align-items:center;justify-content:center;padding:24px 16px;background:#f6f3fa}
+.cm-first-login .cm-auth-card{max-width:460px;padding:clamp(20px,5vw,36px);border-radius:18px;border:1px solid #e6dff0;background:white}
+.cm-portals{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cm-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cm-actions .cm-help{margin:0;flex:1 1 200px}
+.cm-dialog{grid-template-columns:minmax(0,1fr);scroll-padding-top:24px}
+.cm-dialog .cm-field,.cm-dialog .cm-form,.cm-dialog .cm-form-row>*{min-width:0}
+.cm-dialog .cm-help,.cm-auth-card>p,.cm-auth-card .cm-field>span,.cm-auth-links button,.cm-feedback p,.cm-dialog .cm-field>span{font-size:.875rem}
+.cm-dialog .cm-upload span{font-size:.8125rem;text-align:center}
+.cm-dialog .cm-upload:focus-within{outline:2px solid var(--cm-purple);outline-offset:2px}
+.cm-feedback p,.cm-student-answer{overflow-wrap:anywhere}
+.cm-dialog .cm-actions .cm-button{white-space:normal}
+@media(max-width:580px){
+ .cm-dialog .cm-field input,.cm-dialog .cm-field textarea,.cm-auth-card .cm-field input{font-size:1rem}
+ .cm-auth-card .cm-button,.cm-dialog .cm-form>.cm-button{min-height:44px}
+}
+
+.cm-dialog.cm-trial{max-width:680px!important}
+.cm-dialog.cm-trial [data-slot=dialog-description]{font-size:.875rem;line-height:1.7;color:#685b77}
+.cm-trial-form{margin:0;gap:14px}
+.cm-trial-form .cm-upload{padding:13px;text-align:center}
+.cm-trial-preview{max-width:100%;max-height:220px;justify-self:center;border-radius:8px}
+.cm-trial-result{display:grid;gap:16px;overflow-wrap:anywhere;scroll-margin:18px}
+.cm-trial-result:focus{outline:none}
+.cm-trial-result .cm-feedback strong{color:#5f439a}
+.cm-trial-result article>div{margin-top:12px;padding:6px 12px;border-left:3px solid #e0dce9}
+.cm-trial-result article>.cm-trial-issue{background:#fff5ed;border-color:#ce6630}
+.cm-trial-issue strong{color:#97401c}
+.cm-trial-result p{margin-top:5px;white-space:pre-wrap}
