@@ -19,7 +19,7 @@ async function api(url:string,body?:unknown){
  const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
  const data:any=await r.json().catch(()=>null);
  if(!data)throw Error('服务暂时没有响应，请刷新页面确认结果后再试');
- if(!r.ok)throw Error(data.error||'请求失败');
+ if(!r.ok)throw Object.assign(Error(data.error||'请求失败'),{requiresDevice:data.requiresDevice===true});
  return data
 }
 function Field({label,children}: {label:string;children:ReactNode}){return <label className="cm-field"><span>{label}</span>{children}</label>}
@@ -37,6 +37,8 @@ export default function Campus({initialView='courses',initialCourseId='',initial
  const [data,setData]=useState<State|null>(null),[loading,setLoading]=useState(true),[fatal,setFatal]=useState(''),[busy,setBusy]=useState(false),[auth,setAuth]=useState('login'),[recovery,setRecovery]=useState('');
  const [portal,setPortal]=useState(initialPortal),[rosterText,setRosterText]=useState(''),[rosterRows,setRosterRows]=useState<Row[]>([]);
  const [gradeFilter,setGradeFilter]=useState('all');
+ const [deviceChallenge,setDeviceChallenge]=useState(false);
+ useEffect(()=>setDeviceChallenge(false),[portal,auth]);
  const [view,setView]=useState(initialView),[courseId,setCourseId]=useState(initialCourseId),[classId,setClassId]=useState(''),[modal,setModal]=useState(''),[selected,setSelected]=useState<Row|null>(null),[files,setFiles]=useState<string[]>([]),[history,setHistory]=useState<Row[]>([]),[search,setSearch]=useState('');
  const [editing,setEditing]=useState(false),[activity,setActivity]=useState(''),[draftVersion,setDraftVersion]=useState(0);
  const currentAccount=useRef<string | null>(null),requestId=useRef(0),feedbackRef=useRef<HTMLDivElement>(null);
@@ -137,7 +139,21 @@ export default function Campus({initialView='courses',initialCourseId='',initial
  async function showHistory(sid:string){await work(async()=>{const d=await api('/api/campus?history='+encodeURIComponent(sid));setHistory(d.history.map((h:Row)=>({...h,snapshot:JSON.parse(h.snapshot)})))})}
  function gradeRows():Row[]{const list=teacher?members.filter(m=>m.status==='active'):[{user_id:data?.user.id,name:data?.user.name,number:data?.user.number,class_id:classId}];return list.map(m=>{const tasks=assignments.filter(a=>!m.class_id||a.class_id===m.class_id);const scores=tasks.map(a=>({a,s:submissions.find(s=>s.assignment_id===a.id&&s.student_id===m.user_id)}));const graded=scores.filter(({s})=>s?.status==='approved');const weight=graded.reduce((t,{a})=>t+a.weight,0);return {...m,tasks,scores,graded:graded.length,sum:graded.reduce((total,{s})=>total+Number(s!.score),0),sumMax:graded.reduce((total,{a})=>total+a.max_score,0),average:weight?graded.reduce((t,{a,s})=>t+(s!.score/a.max_score)*100*a.weight,0)/weight:null}})}
  function exportGrades(){const rows=gradeRows();const cell=csvCell;const values=[['班级','学号/工号','姓名','已批改','总作业数','累计总分（SUM）','已批改满分合计','已批改加权分（百分制）',...assignments.map(a=>a.title)],...rows.map(r=>[className(r.class_id),r.number,r.name,r.graded,r.tasks.length,r.sum,r.sumMax,r.average?.toFixed(2)||'',...assignments.map(a=>{const s=r.scores.find((x:Row)=>x.a.id===a.id)?.s;return s?.status==='approved'?`${s.score}/${a.max_score}`:s?status(s.status):'未提交'})])];const blob=new Blob(['\ufeff'+values.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='数研-平时作业成绩.csv';a.click();URL.revokeObjectURL(a.href)}
- const authSubmit=(f:FormData)=>work(async()=>{const r=await api('/api/account',{action:auth,portal,...Object.fromEntries(f)});if(r.recovery)setRecovery(r.recovery);if(auth==='recover')setAuth('login');await reload()});
+ const authSubmit=(f:FormData)=>work(async()=>{
+  try{
+   const r=await api('/api/account',{action:auth,portal,...Object.fromEntries(f),rememberDevice:f.has('rememberDevice')});
+   setDeviceChallenge(false);
+   if(r.recovery)setRecovery(r.recovery);
+   if(auth==='recover')setAuth('login');
+   await reload();
+  }catch(error){
+   if((error as {requiresDevice?:boolean}).requiresDevice){
+    setDeviceChallenge(true);
+    if(!f.has('deviceCode'))return;
+   }
+   throw error;
+  }
+ });
  if(loading)return <div className="campus cm-loading"><span className="cm-mark">∑</span><p>正在打开教学工作台…</p></div>;
  if(recovery)return <div className="campus cm-auth"><Recovery code={recovery} onClose={()=>setRecovery('')}/><Toaster richColors/></div>;
  if(data?.user.must_change_password)return <div className="campus cm-auth cm-first-login"><section className="cm-auth-card">
@@ -166,13 +182,18 @@ export default function Campus({initialView='courses',initialCourseId='',initial
    {fatal&&<div role="alert" className="cm-alert">{fatal}</div>}
    <Form key={portal+auth} busy={busy} onSubmit={authSubmit} label={auth==='register'?'创建账号':auth==='recover'?'重设密码':'登录工作台'}>
     <Field label={portal==='student'?'学号':'教师账号'}>
-     <input required name="username" autoComplete="username" minLength={4} maxLength={40} inputMode={portal==='student'?'numeric':'text'} autoCapitalize="none" spellCheck={false} placeholder={portal==='student'?'请输入完整学号':auth==='register'?'4–40 位，需包含非数字字符':'请输入教师账号'}/>
+     <input required name="username" autoComplete="username" minLength={portal==='student'?6:auth==='register'?4:3} maxLength={40} inputMode={portal==='student'?'numeric':'text'} autoCapitalize="none" spellCheck={false} onChange={()=>setDeviceChallenge(false)} placeholder={portal==='student'?'请输入完整学号':auth==='register'?'4–40 位，需包含非数字字符':'请输入教师账号'}/>
     </Field>
     {auth==='register'&&<div className="cm-form-row"><Field label="真实姓名"><input required name="name" maxLength={60} autoComplete="name"/></Field><Field label="工号"><input required name="number" maxLength={40}/></Field></div>}
     {auth==='recover'&&<Field label="账号恢复码"><input required name="recovery" minLength={64} maxLength={64} autoComplete="off"/></Field>}
     <Field label={auth==='recover'?'新密码':'密码'}>
      <input required name="password" type="password" minLength={auth==='login'?6:12} maxLength={128} autoComplete={auth==='login'?'current-password':'new-password'} placeholder={auth==='login'?'请输入密码':'至少 12 位'}/>
     </Field>
+    {deviceChallenge&&portal==='teacher'&&auth==='login'&&<>
+     <Field label="新浏览器验证"><input required autoFocus name="deviceCode" type="password" autoComplete="one-time-code" placeholder="请输入 24 位设备验证码"/></Field>
+     <p className="cm-help">请输入设置账号时单独保存的设备验证码。请勿在公用电脑上记住设备。</p>
+     <label><input type="checkbox" name="rememberDevice"/> 这是我的私人设备，记住 90 天</label>
+    </>}
    </Form>
    <div className="cm-auth-links">
     {portal==='teacher'&&auth==='login'&&<button disabled={busy} onClick={()=>setAuth('register')}>申请教师账号</button>}
