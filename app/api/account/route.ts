@@ -1,3 +1,4 @@
+import {finishLogin,loginName,loginVerifier,pairTeacherLogin} from '@/lib/teacher-access';
 import {studentNumber} from '@/lib/roster';
 import {env} from 'cloudflare:workers';
 import {getChatGPTUser} from '@/app/chatgpt-auth';
@@ -33,8 +34,9 @@ export async function POST(req:Request){try{
   await run(db,"INSERT INTO accounts(id,username,name,number,password,recovery,created,teacher_request) VALUES(?,?,?,?,?,?,?,'pending')",uid,v.username,v.name,v.number,await passwordHash(v.password),await digest(recovery),now());
   return json({ok:true,recovery},200,{'Set-Cookie':await newSession(db,uid,req)});
  }
+ if(body.action==='pairTeacherLogin')return await pairTeacherLogin(db,req,body);
  if(body.action==='login'){
-  const v=credentials.extend({password:z.string().min(6).max(128)}).parse(body);await rate(db,'login:'+await digest(v.username),12);
+  const v=credentials.extend({username:loginName,password:z.string().min(6).max(128)}).parse(body);await rate(db,'login:'+await digest(v.username),12);
   let u=await one<{id:string;password:string;role:string;teacher_request:string}>(db,'SELECT id,password,role,teacher_request FROM accounts WHERE username=?',v.username);
   if(!u){
    const old=await db.prepare('SELECT id,username,name,number,password,recovery,role,teacher_request,created FROM accounts WHERE username=?').bind(v.username).first<any>();
@@ -43,20 +45,21 @@ export async function POST(req:Request){try{
     u=await one(db,'SELECT id,password,role,teacher_request FROM accounts WHERE username=?',v.username);
    }
   }
-  const match=await passwordMatches(v.password,u?.password||'pbkdf2$100000$unavailable$invalid');if(!u||!match)throw new AppError('账号或密码不正确',401);
-  if(body.portal==='teacher'&&u.role==='student'&&u.teacher_request!=='pending'||body.portal==='student'&&u.role!=='student')throw new AppError('账号身份与登录入口不符，请切换入口',403);return json({ok:true},200,{'Set-Cookie':await newSession(db,u.id,req)});
+  const match=await passwordMatches(v.password,loginVerifier(u?.password||'pbkdf2$100000$unavailable$invalid'));if(!u||!match)throw new AppError('账号或密码不正确',401);
+  if(body.portal==='teacher'&&u.role==='student'&&u.teacher_request!=='pending'||body.portal==='student'&&u.role!=='student')throw new AppError('账号身份与登录入口不符，请切换入口',403);
+  return await finishLogin(db,req,u,body);
  }
  if(body.action==='changePassword'){
   const u=await currentUser(db,req);if(!u)throw new AppError('请先登录',401);await rate(db,'password:'+u.id,5,60000);
   const v=z.object({currentPassword:z.string().min(6).max(128),password:z.string().min(12,'新密码至少 12 位').max(128)}).parse(body);
   const stored=await one<{password:string}>(db,'SELECT password FROM accounts WHERE id=?',u.id);
-  if(!stored||!await passwordMatches(v.currentPassword,stored.password))throw new AppError('当前密码不正确',401);
+  if(!stored||!await passwordMatches(v.currentPassword,loginVerifier(stored.password)))throw new AppError('当前密码不正确',401);
   if(v.password===u.number.slice(-6)||v.password===u.username)throw new AppError('新密码不能使用学号');
   const recovery=token();await run(db,'UPDATE accounts SET password=?,must_change_password=0,recovery=? WHERE id=?',await passwordHash(v.password),await digest(recovery),u.id);await run(db,'DELETE FROM sessions WHERE user_id=?',u.id);
   return json({ok:true,recovery},200,{'Set-Cookie':await newSession(db,u.id,req)});
  }
  if(body.action==='recover'){
-  const v=credentials.extend({recovery:z.string().regex(/^[a-f0-9]{64}$/,'恢复码格式不正确')}).parse(body);await rate(db,'recover:'+await digest(v.username),5,3600000);
+  const v=credentials.extend({username:loginName,recovery:z.string().regex(/^[a-f0-9]{64}$/,'恢复码格式不正确')}).parse(body);await rate(db,'recover:'+await digest(v.username),5,3600000);
   const recovery=token();const result=await run(db,'UPDATE accounts SET password=?,recovery=?,must_change_password=0 WHERE username=? AND recovery=?',await passwordHash(v.password),await digest(recovery),v.username,await digest(v.recovery));if(!result.meta.changes)throw new AppError('账号或恢复码不正确');
   await run(db,'DELETE FROM sessions WHERE user_id IN (SELECT id FROM accounts WHERE username=?)',v.username);return json({ok:true,recovery});
  }
