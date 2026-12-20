@@ -53,6 +53,13 @@ export default defineConfig(async ({ command }) => {
   return {
     server: {
       ...(managedLinux ? { host: "0.0.0.0", allowedHosts: ["terminal.local"] } : {}),
+      // Keep the dev server from serving local credentials, D1 data and backups.
+      fs: {
+        deny: [
+          ".env", ".env.*", "*.{crt,pem,key}", "**/.git/**",
+          "**/.dev.vars*", "**/.wrangler/**", "**/.sites-runtime/**", "**/*.sqlite*",
+        ],
+      },
       // 编辑器保存脚本、浏览器 profile 等会在项目里留下临时目录；
       // Windows 上 watch 这些文件会抛 EBUSY 并击穿整个开发服务，因此忽略
       // 任意层级的点目录（.browser-tmp、*.tmpdir 等）。
